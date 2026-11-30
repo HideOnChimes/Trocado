@@ -34,14 +34,16 @@ button, input, select { font: inherit; color: inherit; }
 a { color: var(--text); }
 
 /* ---------- estrutura ---------- */
-/* Coluna única de celular; no computador fica centralizada na mesma largura. */
+/* Coluna única de celular. No PC o layout muda na seção "tela larga", no fim do arquivo. */
 .shell { min-height: 100vh; }
 .main { max-width: 560px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; padding: 6px max(8px, calc(50% - 272px)) calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--border); }
+.tabs { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: flex; padding: 6px max(8px, calc(50% - 272px)) calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--border); }
 .tab { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
-.tab.on { color: var(--text); }
+.tab.on, .tab.via { color: var(--text); }
+/* Telas que no telefone abrem pela aba Mais; a marca só aparece no menu lateral do PC. */
+.tab.extra, .brand { display: none; }
 
 .login { min-height: 100vh; max-width: 340px; margin: 0 auto; padding: 24px; display: grid; align-content: center; justify-items: center; gap: 12px; text-align: center; }
 .login .input, .login .btn { width: 100%; }
@@ -51,10 +53,12 @@ a { color: var(--text); }
 .g2, .g3, .hero { grid-template-columns: minmax(0, 1fr); }
 .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stack { display: grid; gap: 12px; }
+/* Duas pilhas de cartões: uma embaixo da outra no telefone, lado a lado no PC. */
+.cols { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.cols > * { min-width: 0; }
 
 .card { background: var(--card); border-radius: var(--radius); padding: 16px; min-width: 0; }
 .card > h2 { margin-bottom: 12px; }
-.card.center { text-align: center; }
 .link-card { text-decoration: none; }
 .label { color: var(--muted); font-size: 13px; }
 .muted { color: var(--muted); }
@@ -133,9 +137,6 @@ a { color: var(--text); }
 /* Fundos de aviso: a cor do papel diluída sobre o fundo escuro. */
 .banner { border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 14px; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; }
 .banner.error { border-color: color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 14%, transparent); }
-.check { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; flex: none; }
-.check.ok { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
-.check.no { background: var(--raised); color: var(--muted); }
 .seg { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--raised); }
 .seg > div { height: 100%; }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
@@ -218,6 +219,24 @@ a { color: var(--text); }
 @keyframes m-flip { 50% { transform: translateY(-10px) rotateY(180deg); } to { transform: rotateY(360deg); } }
 @keyframes m-swipe { 35% { transform: translateX(-14px) rotate(-10deg); } 70% { transform: translateX(16px) rotate(8deg); } }
 @keyframes m-hat-tip { 30%, 62% { transform: translateY(-7px) rotate(-22deg); } }
+
+/* ---------- tela larga (PC) ---------- */
+/* O mesmo ponto de corte está em ui.tsx (useWide). A barra inferior vira menu lateral e os blocos ganham colunas. */
+@media (min-width: 960px) {
+  .shell { padding-left: 232px; }
+  .main { max-width: 1100px; padding: 28px 32px 56px; }
+  .tabs { top: 0; right: auto; width: 232px; flex-direction: column; gap: 2px; padding: 20px 12px; border-top: 0; border-right: 1px solid var(--border); overflow-y: auto; }
+  .brand { display: block; padding: 4px 12px 18px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  .tab, .tab.extra { flex: none; display: flex; align-items: center; justify-items: normal; gap: 12px; padding: 10px 12px; border-radius: 12px; font-size: 14px; text-align: left; }
+  .tab.via { color: var(--muted); }
+  .tab.on { color: var(--text); background: var(--raised); }
+  .tab.foot { margin-top: auto; }
+  .only-phone { display: none; }
+  .g2, .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
 
 /* Movimento reduzido: tudo dentro do personagem para (vale para qualquer classe nova); o humor continua no rosto e na cor da barra. */
 @media (prefers-reduced-motion: reduce) {

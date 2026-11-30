@@ -47,11 +47,11 @@ export function Orcamento() {
       </Card>
 
       <Card
-        title="Tetos por categoria"
-        right={candidates.length && budgeted.length < 3 ? <button className="btn sm primary" onClick={suggest}>Sugerir {candidates.length} tetos</button> : undefined}
+        title="Limites por categoria"
+        right={candidates.length && budgeted.length < 3 ? <button className="btn sm primary" onClick={suggest}>Sugerir {candidates.length} limites</button> : undefined}
       >
         <p className="muted small" style={{ marginBottom: 10 }}>
-          Poucos tetos, só no que é escolha sua, um pouco abaixo da sua média: é o formato que mais reduz gasto. O risco na barra mostra onde você costuma estar nesta altura do mês. O que sobra ou estoura de um teto passa para o mês seguinte.
+          Poucos limites, só no que é escolha sua, um pouco abaixo da sua média: é o formato que mais reduz gasto. O risco na barra mostra onde você costuma estar nesta altura do mês. O que sobra ou estoura de um limite passa para o mês seguinte.
         </p>
         {a.categories.map((c) => {
           const max = c.limit ?? Math.max(c.avg3, c.mtd);
@@ -73,19 +73,19 @@ export function Orcamento() {
                 {c.limit == null
                   ? `costuma estar em ${brl(c.usualByNow, { cents: false })} nesta data`
                   : overBudget
-                    ? `passou ${brl(c.mtd - c.limit, { cents: false })} do teto`
+                    ? `passou ${brl(c.mtd - c.limit, { cents: false })} do limite`
                     : willOver
                       ? `restam ${brl(c.limit - c.mtd, { cents: false })} · no ritmo habitual fecha em ${brl(c.projected, { cents: false })}`
                       : `restam ${brl(c.limit - c.mtd, { cents: false })}`}
                 {c.budget != null && c.carry !== 0
-                  ? ` · teto de ${brl(c.budget, { cents: false })} ${c.carry > 0 ? `mais ${brl(c.carry, { cents: false })} que sobraram` : `menos ${brl(-c.carry, { cents: false })} que estouraram`} no mês passado`
+                  ? ` · limite de ${brl(c.budget, { cents: false })} ${c.carry > 0 ? `mais ${brl(c.carry, { cents: false })} que sobraram` : `menos ${brl(-c.carry, { cents: false })} que estouraram`} no mês passado`
                   : ''}
               </div>
               <div className="row between" style={{ marginTop: 8 }}>
                 <button className="btn sm" title="Trocar entre essencial e estilo de vida" onClick={() => run(api.setKind(c.category, c.kind === 'essencial' ? 'estilo' : 'essencial'))}>
                   {c.kind === 'essencial' ? 'Essencial' : 'Estilo de vida'}
                 </button>
-                <MoneyInput label={`Teto de ${c.category}`} value={c.budget} placeholder="sem teto" onCommit={(v) => run(api.setBudget(c.category, v))} />
+                <MoneyInput label={`Limite de ${c.category}`} value={c.budget} placeholder="sem limite" onCommit={(v) => run(api.setBudget(c.category, v))} />
               </div>
             </div>
           );

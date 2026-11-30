@@ -24,9 +24,9 @@ const AUTOMATIC = [
 const MANUAL = [
   { key: 'contas', text: 'Conectar cada banco, e reconectar se ele pedir' },
   { key: 'contas', text: 'Meta de investimento, meses de reserva e, se quiser, o valor da sua renda e o dia em que seu mês começa' },
-  { key: 'orcamento', text: 'Tetos por categoria (o app sugere) e o que é essencial ou estilo de vida' },
+  { key: 'orcamento', text: 'Limites por categoria (o app sugere) e o que é essencial ou estilo de vida' },
   { key: 'metas', text: 'Metas: nome, valor, prazo e quanto já guardou' },
-  { key: 'transacoes', text: 'Corrigir categoria errada, criar regra ou ignorar um lançamento. Aporte só conta se sair da conta como Investimentos' },
+  { key: 'transacoes', text: 'Corrigir categoria errada, criar regra ou ignorar um lançamento. Dinheiro investido só conta se o lançamento estiver na categoria Investimentos' },
 ];
 
 /** Telas que não cabem na barra inferior, e o que é automático ou manual no app. */
@@ -35,7 +35,7 @@ export function Mais() {
   return (
     <div className="stack">
       {LINKS.map((l) => (
-        <a key={l.key} className="card row between link-card" href={`#${l.key}`}>
+        <a key={l.key} className="card row between link-card only-phone" href={`#${l.key}`}>
           <div>
             <strong>{l.title}</strong>
             <div className="muted small">{l.hint}</div>
