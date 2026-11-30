@@ -65,12 +65,15 @@ servidor liga (o Meu Pluggy renova os dados uma vez por dia). O histórico fica 
 
 ## Telas
 
+No telefone são 5 abas embaixo (Início, Extrato, Limites, Investir, Mais). No PC (tela de 960 px ou mais) todas as
+telas ficam num menu lateral e o conteúdo ganha colunas.
+
 | Tela | Para quê |
 |---|---|
-| **Início** | "Pode gastar": quanto sobra do gasto livre do mês, já com investimento e fixos separados, e a barra de ritmo (o risco é hoje). Tostão comenta. O mês em uma conta, 3 sinais, aporte, avisos; gráficos em "Mais números". |
+| **Início** | "Pode gastar" com a conta logo abaixo (toque abre linha por linha) e a barra de ritmo (o risco é o plano para hoje). Tostão comenta. "Para você ver" (avisos), saldo até o próximo salário, investir este mês, comparação com o mês passado; gráficos em "Mais números". |
 | **Extrato** | Busca, troca de categoria (toque no lançamento), regra "classificar sempre assim", ignorar. |
-| **Limites** | Divisão da renda (essencial / estilo de vida / investido) e tetos em poucas categorias. |
-| **Investir** | Warren Bufê cobra o aporte. Carteira, simulador com IR, independência financeira, taxas do Banco Central. |
+| **Limites** | Divisão da renda (essencial / estilo de vida / investido) e limites em poucas categorias. |
+| **Investir** | Warren Bufê cobra o investimento do mês. Carteira, simulador com IR, independência financeira, taxas do Banco Central. |
 | **Mais** | Atalhos para as telas abaixo e a lista do que o app pega sozinho e do que depende de você. |
 | **Mais > Fixos e parcelas** | Alucard vigia fatura e juros. Assinaturas e contas detectadas sozinhas, aumento de preço, parcelas. |
 | **Mais > Metas** | Reserva de emergência em meses e metas com valor e prazo. |
@@ -81,19 +84,19 @@ servidor liga (o Meu Pluggy renova os dados uma vez por dia). O histórico fica 
 - **Gasto**: saída de conta e compra no cartão. Ficam de fora transferência entre contas suas,
   pagamento de fatura (as compras já contaram) e aplicação/resgate de investimento. Estorno no cartão
   abate o gasto da categoria.
-- **Pode gastar** = renda do mês − meta de investimento − fixos e parcelas − gasto livre até hoje.
+- **Pode gastar** = renda do mês − meta de investimento − fixos e parcelas − gasto do dia a dia até hoje.
   Renda = mediana das entradas dos 3 últimos meses fechados (ou o valor que você fixar em Ajustes).
-- **Ritmo**: gasto livre até hoje contra o plano do mês espalhado igual pelos dias. Mais de 10% do
+- **Ritmo**: gasto do dia a dia até hoje contra o plano do mês espalhado igual pelos dias. Mais de 10% do
   plano à frente = "acima do ritmo".
 - **Fixo / assinatura**: mesma cobrança, uma vez por mês, em dia e valor parecidos, por 3 meses ou
   mais. Assinatura = valor fixo no cartão. **Aumento de preço**: subiu mais de 5% e mais de R$ 2.
 - **Projeção do mês**: gasto até hoje + o que você costuma gastar no resto do mês (média de 3 meses).
-- **Aporte**: saída de conta classificada como Investimentos.
+- **Investido no mês**: saída de conta classificada como Investimentos.
 - **Reserva de emergência**: saldo em conta + renda fixa, dividido pelos gastos essenciais mensais.
 - **Independência financeira**: 25 vezes o gasto anual; prazos com 4% ao ano acima da inflação.
 - **Simulador**: CDI e IPCA atuais do Banco Central, IR pela tabela regressiva (22,5% a 15%).
 
-As escolhas de desenho (número único comparado ao seu passado, investir antes de gastar, poucos tetos,
+As escolhas de desenho (número único comparado ao seu passado, investir antes de gastar, poucos limites,
 revisão de assinaturas) vêm de pesquisa: Levi 2025, Thaler e Benartzi 2004, Lukas e Howard 2023,
 Gargano e Rossi 2024, Einav et al. 2025.
 
@@ -119,7 +122,7 @@ outras pessoas continuam de fora.
   fluxo de conexão dentro do app instalado podem precisar de ajuste.
 - Sem modo offline: o app precisa do servidor para abrir os dados.
 - Detecção de recorrentes precisa de 3 meses de histórico.
-- Aporte só é reconhecido se o banco classificar a saída como investimento; se não, troque a
+- Investimento só é reconhecido se o banco classificar a saída como investimento; se não, troque a
   categoria no Extrato e crie a regra.
 - Metas têm valor guardado informado à mão.
 - Não é recomendação de investimento: os simuladores comparam cenários, não preveem retorno.

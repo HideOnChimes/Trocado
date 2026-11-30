@@ -139,7 +139,7 @@ export function Contas() {
               onChange={(e) => setPctText(e.target.value)}
               onBlur={() => run(api.setSettings({ savingsTargetPct: Number(pctText) || 0 }))}
             />
-            <span>Hoje: {brl(a.free.saveTarget, { cents: false })} por mês, separados antes do "livre para gastar".</span>
+            <span>Hoje: {brl(a.free.saveTarget, { cents: false })} por mês, separados antes do "pode gastar".</span>
           </label>
           <label className="field">
             Renda mensal líquida (R$)

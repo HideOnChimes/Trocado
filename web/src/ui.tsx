@@ -42,6 +42,20 @@ export function Stat({ label, value, tone, hint }: { label: string; value: strin
   );
 }
 
+/** Tela larga (PC). O mesmo ponto de corte está em index.css, na seção "tela larga". */
+const WIDE = '(min-width: 960px)';
+
+export function useWide(): boolean {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => {
+    const query = matchMedia(WIDE);
+    const onChange = () => setWide(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return wide;
+}
+
 /** Barra de progresso. `mark` desenha um risco (0 a 1), ex.: onde você costuma estar. */
 export function Progress({ value, max, color, mark }: { value: number; max: number; color?: string; mark?: number }) {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;

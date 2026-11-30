@@ -229,7 +229,7 @@ export function Recorrentes() {
               </div>
             </>
           )}
-          <p className="muted small" style={{ marginTop: 8 }}>Fixos supõem que as contas e assinaturas de hoje continuam. Cada degrau que desce é parcela acabando: bom momento para subir o aporte no mesmo valor.</p>
+          <p className="muted small" style={{ marginTop: 8 }}>Fixos supõem que as contas e assinaturas de hoje continuam. Cada degrau que desce é parcela acabando: bom momento para investir esse valor a mais.</p>
         </Card>
       </div>
     </div>

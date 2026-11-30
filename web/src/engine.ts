@@ -355,6 +355,8 @@ export function analyze(data: Data) {
     flexSpent,
     left,
     daysLeft,
+    /** Quanto o gasto do dia a dia está à frente (positivo) ou atrás do plano espalhado igual pelos dias do mês. */
+    ahead: flexSpent - (flexBudget * day) / dim,
     perDay: Math.max(0, left) / daysLeft,
     avgFlex3,
     projectedFlex,
@@ -476,13 +478,8 @@ export function analyze(data: Data) {
       }
     : null;
 
-  // ---------- sinais do mês ----------
+  // ---------- projeção do mês ----------
   const projectedSpend = fixedExpected + projectedFlex;
-  const health = [
-    { ok: projectedSpend <= expectedIncome, label: 'Gastar menos do que ganha', detail: `Projeção: ${brl(projectedSpend, { cents: false })} de ${brl(expectedIncome, { cents: false })}` },
-    { ok: current.invested > 0, label: 'Investir neste mês', detail: current.invested > 0 ? `${brl(current.invested, { cents: false })} aportados` : `Meta: ${brl(saveTarget, { cents: false })}` },
-    { ok: current.fees < 0.01, label: 'Zero juros e tarifas', detail: current.fees > 0 ? `${brl(current.fees)} até agora` : 'Nenhum até agora' },
-  ];
 
   // ---------- avisos ----------
   const insights: Insight[] = [];
@@ -495,9 +492,9 @@ export function analyze(data: Data) {
     push('pay-first', 'warn', 'Salário caiu: invista primeiro', `Separe ${brl(payFirst, { cents: false })} agora, antes de gastar: é o que falta da meta do mês.${investNow >= 50 ? ` Pelo saldo de hoje, dá para mandar ${brl(Math.min(investNow, payFirst), { cents: false })} já.` : ''}`);
   } else if (current.invested <= 0 && saveTarget > 0 && day >= 6) {
     const perDayInvest = saveTarget / 30;
-    push('aporte', 'warn', 'Aporte do mês ainda não saiu', `Sua meta é ${brl(saveTarget, { cents: false })} (${brl(perDayInvest, { cents: false })} por dia).${investNow >= 50 ? ` Pelo saldo de hoje, dá para mandar ${brl(Math.min(investNow, saveTarget), { cents: false })} agora.` : ''}`);
+    push('aporte', 'warn', 'Ainda não investiu neste mês', `Sua meta é ${brl(saveTarget, { cents: false })} (${brl(perDayInvest, { cents: false })} por dia).${investNow >= 50 ? ` Pelo saldo de hoje, dá para mandar ${brl(Math.min(investNow, saveTarget), { cents: false })} agora.` : ''}`);
   } else if (current.invested >= saveTarget && saveTarget > 0) {
-    push('aporte-ok', 'good', 'Meta de investimento batida', `${brl(current.invested, { cents: false })} aportados neste mês, ${pct((current.invested / expectedIncome) * 100)} da renda.`);
+    push('aporte-ok', 'good', 'Meta de investimento batida', `${brl(current.invested, { cents: false })} investidos neste mês, ${pct((current.invested / expectedIncome) * 100)} da renda.`);
   }
 
   for (const c of categories) {
@@ -550,6 +547,10 @@ export function analyze(data: Data) {
     push('idle', 'info', 'Dinheiro parado na conta corrente', `${brl(idle, { cents: false })} acima de um mês de gastos está rendendo zero.`);
   }
 
+  if (projectedSpend > expectedIncome && expectedIncome > 0) {
+    push('over-income', 'warn', 'No ritmo atual, o mês fecha acima da renda', `Projeção de gastos: ${brl(projectedSpend, { cents: false })}, contra ${brl(expectedIncome, { cents: false })} de renda.`);
+  }
+
   if (trueBalance < 0) {
     push('true-balance', 'warn', 'Saldo não cobre o que falta pagar', `Conta corrente ${brl(checking, { cents: false })}; fatura aberta e contas fixas a vencer somam ${brl(cardDebt + fixedPending, { cents: false })}.`);
   }
@@ -580,7 +581,6 @@ export function analyze(data: Data) {
     categories,
     kindOf,
     insights,
-    health,
     wealth: { cash, checking, cardDebt, invested, netWorth, trueBalance, fiNumber, passiveMonthly: (invested * 0.04) / 12 },
     emergency,
     invest: { thisMonth: current.invested, target: saveTarget, gap: investGap, now: Math.min(investNow, investGap || investNow), avgInvested, avgSpend, savingsRate: expectedIncome > 0 ? (expectedIncome - projectedSpend) / expectedIncome : 0 },
@@ -602,15 +602,13 @@ const money = (v: number) => brl(v, { cents: false });
 
 /** Humor, fala e selo do mascote na tela inicial, pelo ritmo do gasto livre contra o plano do mês. */
 export function mascotMood(a: Analysis): { mood: Mood; line: string; chip: string } {
-  const { free, invest, day, daysInMonth: dim } = a;
+  const { free, invest, day } = a;
   if (free.expectedIncome <= 0) return { mood: 'neutro', line: 'Ainda não conheço sua renda. Me dá uns dias de extrato.', chip: 'Sem plano ainda' };
   if (free.left < 0) return { mood: 'bravo', line: `Estourou ${money(-free.left)} do plano. Até o dia ${dayOf(a.cycle.end)} é modo economia.`, chip: 'Estourou' };
-  // Quanto o gasto livre está à frente do plano espalhado igual pelos dias do mês.
-  const ahead = free.flexSpent - (free.flexBudget * day) / dim;
-  if (ahead > free.flexBudget * 0.1) return { mood: 'preocupado', line: `${money(ahead)} à frente do ritmo. O delivery pode esperar.`, chip: 'Acima do ritmo' };
+  if (free.ahead > free.flexBudget * 0.1) return { mood: 'preocupado', line: `${money(free.ahead)} à frente do ritmo. O delivery pode esperar.`, chip: 'Acima do ritmo' };
   if (a.payFirst) return { mood: 'neutro', line: `Salário caiu. ${money(a.payFirst)} para o investimento antes de qualquer coisa.`, chip: 'No ritmo' };
-  if (invest.gap > 0 && day >= 6) return { mood: 'neutro', line: `Gasto no ritmo. Falta o aporte: ${money(invest.gap)} esperando.`, chip: 'No ritmo' };
-  const line = day < 6 ? `Mês novo, ${money(free.left)} livres. Vai com calma que dura.` : 'No ritmo e com aporte feito. Assim eu fico sem assunto.';
+  if (invest.gap > 0 && day >= 6) return { mood: 'neutro', line: `Gasto no ritmo. Falta investir: ${money(invest.gap)} esperando.`, chip: 'No ritmo' };
+  const line = day < 6 ? `Mês novo, ${money(free.left)} para gastar. Vai com calma que dura.` : 'No ritmo e com o investimento feito. Assim eu fico sem assunto.';
   return { mood: 'feliz', line, chip: 'No ritmo' };
 }
 
@@ -631,9 +629,9 @@ export function cardMood(a: Analysis, accounts: Account[]): { mood: Mood; line: 
 export function investMood(a: Analysis): { mood: Mood; line: string } {
   const { invest, day } = a;
   if (invest.target <= 0) return { mood: 'neutro', line: 'Defina uma meta de investimento em Ajustes. Do resto cuido eu.' };
-  if (invest.thisMonth >= invest.target) return { mood: 'feliz', line: `Aporte do mês feito: ${money(invest.thisMonth)}. Os juros compostos agradecem.` };
+  if (invest.thisMonth >= invest.target) return { mood: 'feliz', line: `Investimento do mês feito: ${money(invest.thisMonth)}. Os juros compostos agradecem.` };
   if (invest.now >= 50) return { mood: 'neutro', line: `Tem ${money(invest.now)} parado na conta. O lugar dele é aqui.` };
-  if (invest.thisMonth <= 0 && day > 20) return { mood: 'bravo', line: `Dia ${dayOf(a.today)} e nenhum aporte. Cofrinho vazio não rende.` };
+  if (invest.thisMonth <= 0 && day > 20) return { mood: 'bravo', line: `Dia ${dayOf(a.today)} e nada investido. Cofrinho vazio não rende.` };
   return { mood: 'preocupado', line: `Faltam ${money(invest.gap)} para a meta do mês.` };
 }
 

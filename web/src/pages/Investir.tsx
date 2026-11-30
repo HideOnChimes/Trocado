@@ -46,7 +46,7 @@ export function Investir() {
   const m = toNumber(monthly);
   const y = Math.min(50, Math.max(1, Math.round(toNumber(years))));
   const rate = (cdi * toNumber(cdiPct)) / 100;
-  const series = Array.from({ length: y + 1 }, (_, i) => ({ ano: i, Aportado: Math.round(wealth.invested + m * 12 * i), Total: Math.round(futureValue(wealth.invested, m, rate, i)) }));
+  const series = Array.from({ length: y + 1 }, (_, i) => ({ ano: i, Investido: Math.round(wealth.invested + m * 12 * i), Total: Math.round(futureValue(wealth.invested, m, rate, i)) }));
   const gross = futureValue(wealth.invested, m, rate, y);
   const contributed = wealth.invested + m * 12 * y;
   const tax = Math.max(0, gross - contributed) * fixedIncomeTax(y * 365);
@@ -66,8 +66,8 @@ export function Investir() {
 
       <div className="grid g4">
         <Stat label="Total investido" value={brl(wealth.invested, { cents: false })} hint={profit ? `${brl(profit, { cents: false, sign: true })} de rendimento acumulado` : undefined} />
-        <Stat label="Aporte deste mês" value={brl(invest.thisMonth, { cents: false })} tone={invest.thisMonth >= invest.target && invest.target > 0 ? 'green' : undefined} hint={`Meta ${brl(invest.target, { cents: false })} (${pct(data.settings.savingsTargetPct)} da renda)`} />
-        <Stat label="Aporte médio" value={`${brl(invest.avgInvested, { cents: false })}/mês`} hint="Últimos 6 meses fechados" />
+        <Stat label="Investido neste mês" value={brl(invest.thisMonth, { cents: false })} tone={invest.thisMonth >= invest.target && invest.target > 0 ? 'green' : undefined} hint={`Meta ${brl(invest.target, { cents: false })} (${pct(data.settings.savingsTargetPct)} da renda)`} />
+        <Stat label="Investimento médio" value={`${brl(invest.avgInvested, { cents: false })}/mês`} hint="Últimos 6 meses fechados" />
         <Stat label="Sobra projetada do mês" value={pct(invest.savingsRate * 100)} tone={invest.savingsRate < 0 ? 'amber' : 'green'} hint="Da renda, depois de todos os gastos previstos" />
       </div>
 
@@ -119,9 +119,9 @@ export function Investir() {
       </Card>
 
       <div className="grid hero">
-        <Card title="Quanto vira se você aportar todo mês">
+        <Card title="Quanto vira se você investir todo mês">
           <div className="row wrap" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
-            <label className="field">Aporte mensal (R$)<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} /></label>
+            <label className="field">Investir por mês (R$)<input className="input num" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} /></label>
             <label className="field">Por quantos anos<input className="input num" inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} /></label>
             <label className="field">Rendendo (% do CDI)<input className="input num" inputMode="decimal" value={cdiPct} onChange={(e) => setCdiPct(e.target.value)} /></label>
             <span className="muted small">Parte do que você já tem: {brl(wealth.invested, { cents: false })}</span>
@@ -135,7 +135,7 @@ export function Investir() {
                 <Tooltip contentStyle={chart.tooltip} formatter={money0} labelFormatter={(v) => `Ano ${v}`} />
                 <Legend wrapperStyle={{ fontSize: 13 }} />
                 <Area name="Com juros" dataKey="Total" stroke={chart.green} fill={chart.green} fillOpacity={0.2} strokeWidth={2} />
-                <Area name="Só o aportado" dataKey="Aportado" stroke={chart.axis} fill={chart.axis} fillOpacity={0.15} strokeWidth={1.5} />
+                <Area name="Só o que você pôs" dataKey="Investido" stroke={chart.axis} fill={chart.axis} fillOpacity={0.15} strokeWidth={1.5} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -156,10 +156,10 @@ export function Investir() {
               <span className="muted">de {brl(wealth.fiNumber, { cents: false })}</span>
             </div>
             <div style={{ margin: '10px 0' }}><Progress value={wealth.invested} max={wealth.fiNumber} color="var(--green)" /></div>
-            <p className="small">No aporte médio atual: <strong>{yearsText(fiNow)}</strong></p>
+            <p className="small">No seu ritmo atual de investimento: <strong>{yearsText(fiNow)}</strong></p>
             <p className="small">Batendo a meta mensal: <strong className="green">{yearsText(fiTarget)}</strong></p>
             <p className="muted small" style={{ marginTop: 8 }}>
-              Alvo = 25 vezes seu gasto anual ({brl(invest.avgSpend, { cents: false })}/mês); prazos supõem {LONG_RUN_REAL}% ao ano acima da inflação. Cada R$ 100 a menos de gasto mensal derruba o alvo em R$ 30 mil e ainda libera R$ 100 para aportar.
+              Alvo = 25 vezes seu gasto anual ({brl(invest.avgSpend, { cents: false })}/mês); prazos supõem {LONG_RUN_REAL}% ao ano acima da inflação. Cada R$ 100 a menos de gasto mensal derruba o alvo em R$ 30 mil e ainda libera R$ 100 para investir.
             </p>
           </Card>
 
