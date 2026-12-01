@@ -55,6 +55,25 @@ export function Contas() {
   const [pctText, setPctText] = useState(String(data.settings.savingsTargetPct));
   const [monthsText, setMonthsText] = useState(String(data.settings.emergencyMonths));
   const [startText, setStartText] = useState(String(data.settings.monthStartDay));
+  // O "Desfazer" (e o servidor, que limita os valores) muda os ajustes por fora dos campos: os textos acompanham.
+  const { savingsTargetPct, emergencyMonths, monthStartDay } = data.settings;
+  const [shown, setShown] = useState({ savingsTargetPct, emergencyMonths, monthStartDay });
+  if (shown.savingsTargetPct !== savingsTargetPct || shown.emergencyMonths !== emergencyMonths || shown.monthStartDay !== monthStartDay) {
+    setShown({ savingsTargetPct, emergencyMonths, monthStartDay });
+    setPctText(String(savingsTargetPct));
+    setMonthsText(String(emergencyMonths));
+    setStartText(String(monthStartDay));
+  }
+
+  /** Grava um ajuste e diz "salvo" só se o valor mudou de fato (o servidor arredonda e limita). */
+  const saveSetting = <K extends keyof Data['settings']>(key: K, value: Data['settings'][K], label: string) => {
+    const before = data.settings[key];
+    if (value === before) return;
+    run(api.setSettings({ [key]: value }), {
+      done: (after) => (after.settings[key] === before ? null : `Ajuste salvo: ${label}.`),
+      undo: () => api.setSettings({ [key]: before }),
+    });
+  };
 
   const connect = async () => {
     setConnectError(null);
@@ -137,13 +156,13 @@ export function Contas() {
               inputMode="numeric"
               value={pctText}
               onChange={(e) => setPctText(e.target.value)}
-              onBlur={() => run(api.setSettings({ savingsTargetPct: Number(pctText) || 0 }))}
+              onBlur={() => saveSetting('savingsTargetPct', Number(pctText) || 0, 'meta de investimento')}
             />
             <span>Hoje: {brl(a.free.saveTarget, { cents: false })} por mês, separados antes do "pode gastar".</span>
           </label>
           <label className="field">
             Renda mensal líquida (R$)
-            <MoneyInput label="Renda mensal" value={data.settings.monthlyIncome} placeholder="automática" onCommit={(v) => run(api.setSettings({ monthlyIncome: v || null }))} />
+            <MoneyInput label="Renda mensal" value={data.settings.monthlyIncome} placeholder="automática" onCommit={(v) => saveSetting('monthlyIncome', v || null, 'renda mensal')} />
             <span>Vazio = o app usa a mediana das entradas dos últimos 3 meses ({brl(a.free.expectedIncome, { cents: false })}).</span>
           </label>
           <label className="field">
@@ -153,7 +172,7 @@ export function Contas() {
               inputMode="numeric"
               value={monthsText}
               onChange={(e) => setMonthsText(e.target.value)}
-              onBlur={() => run(api.setSettings({ emergencyMonths: Number(monthsText) || 6 }))}
+              onBlur={() => saveSetting('emergencyMonths', Number(monthsText) || 6, 'meses de reserva')}
             />
             <span>Referência comum: 6 meses com renda fixa (CLT), 12 com renda variável.</span>
           </label>
@@ -164,7 +183,12 @@ export function Contas() {
               inputMode="numeric"
               value={startText}
               onChange={(e) => setStartText(e.target.value)}
-              onBlur={() => run(api.setSettings({ monthStartDay: toNumber(startText) || 1 })).then(() => setStartText(String(Math.min(MAX_START_DAY, Math.max(1, Math.round(toNumber(startText) || 1))))))}
+              onBlur={() => {
+                // O servidor limita de 1 a 28; o campo mostra já o valor que vai valer.
+                const day = Math.min(MAX_START_DAY, Math.max(1, Math.round(toNumber(startText) || 1)));
+                setStartText(String(day));
+                saveSetting('monthStartDay', day, 'dia em que o mês começa');
+              }}
             />
             <span>
               1 = mês do calendário; até {MAX_START_DAY}. Com outro dia, "pode gastar", limites e fechamento contam desse dia até a véspera dele no mês seguinte.
@@ -184,7 +208,7 @@ export function Contas() {
                 <tr key={r.id}>
                   <td>Descrição contém <strong>“{r.pattern}”</strong></td>
                   <td>→ {r.category}</td>
-                  <td className="right"><button className="btn sm danger" onClick={() => run(api.removeRule(r.id))}>Excluir</button></td>
+                  <td className="right"><button className="btn sm danger" onClick={() => run(api.removeRule(r.id), { done: `Regra "${r.pattern}" excluída.`, undo: () => api.addRule(r.pattern, r.category) })}>Excluir</button></td>
                 </tr>
               ))}
             </tbody>

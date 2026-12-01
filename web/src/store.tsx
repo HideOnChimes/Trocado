@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { analyze, type Analysis } from './engine.ts';
 import { maskValues } from './format.ts';
 import { Login } from './Login.tsx';
-import type { Data, Kind, Market } from './types.ts';
+import type { Data, Goal, Kind, Market } from './types.ts';
 
 /** Erro da API com o status HTTP: 401 leva à tela de login. */
 class ApiError extends Error {
@@ -46,11 +46,26 @@ export const api = {
   setBudget: (category: string, amount: number) => call<Data>('PUT', '/budgets', { category, amount }),
   setKind: (category: string, kind: Kind) => call<Data>('PUT', '/category-kinds', { category, kind }),
   addGoal: (goal: { name: string; target: number; saved: number; deadline: string | null }) => call<Data>('POST', '/goals', goal),
-  patchGoal: (id: number, patch: { saved?: number; target?: number }) => call<Data>('PATCH', `/goals/${id}`, patch),
+  patchGoal: (id: number, patch: { name?: string; saved?: number; target?: number; deadline?: string | null }) => call<Data>('PATCH', `/goals/${id}`, patch),
+  /** Devolve uma meta excluída, com o mesmo id e data de criação. */
+  restoreGoal: (goal: Goal) => call<Data>('POST', '/goals', goal),
   removeGoal: (id: number) => call<Data>('DELETE', `/goals/${id}`),
   dismiss: (key: string) => call<Data>('POST', '/dismiss', { key }),
+  undismiss: (key: string) => call<Data>('POST', '/undismiss', { key }),
   setSettings: (patch: Partial<Data['settings']>) => call<Data>('PUT', '/settings', patch),
 };
+
+/**
+ * Retorno de uma ação: a frase que aparece embaixo ("Teto salvo.") e, se der, como voltar atrás.
+ * `done` pode olhar o resultado e devolver null quando nada mudou de fato.
+ * `undo` recebe os dados já alterados (ex.: para achar o id de uma regra recém-criada).
+ */
+export type Feedback = {
+  done: string | ((after: Data) => string | null);
+  undo?: (after: Data) => Promise<Data>;
+};
+
+export type Toast = { id: number; text: string; undo?: () => void };
 
 type Store = {
   data: Data;
@@ -59,7 +74,10 @@ type Store = {
   busy: boolean;
   error: string | null;
   /** Executa uma alteração e atualiza a tela com o resultado. */
-  run: (action: Promise<Data>) => Promise<boolean>;
+  run: (action: Promise<Data>, feedback?: Feedback) => Promise<boolean>;
+  /** Aviso curto embaixo da tela depois de uma ação, com "Desfazer" quando dá. */
+  toast: Toast | null;
+  closeToast: () => void;
   clearError: () => void;
   /** O servidor exige senha: mostra o botão Sair. */
   auth: boolean;
@@ -81,11 +99,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [needLogin, setNeedLogin] = useState(false);
   const [auth, setAuth] = useState(false);
 
-  const run = useCallback(async (action: Promise<Data>) => {
+  const [toast, setToast] = useState<Toast | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+
+  // Função com nome: o "Desfazer" chama `run` de novo de dentro dela.
+  const run = useCallback(async function run(action: Promise<Data>, feedback?: Feedback): Promise<boolean> {
     setBusy(true);
     try {
-      setData(await action);
+      const after = await action;
+      setData(after);
       setError(null);
+      const text = typeof feedback?.done === 'function' ? feedback.done(after) : feedback?.done;
+      if (feedback && text) {
+        const { undo } = feedback;
+        const id = Date.now();
+        // Desfazer também passa por `run`: se falhar, o erro aparece como qualquer outro.
+        setToast({ id, text, undo: undo && (() => {
+          setToast(null);
+          void run(undo(after), { done: 'Desfeito.' });
+        }) });
+      }
       return true;
     } catch (e) {
       // Sessão ausente ou vencida: volta para a tela de login em vez de mostrar erro.
@@ -156,7 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <Ctx.Provider value={{ data, a, market, busy, error, run, clearError, auth, logout, hidden, toggleHidden }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ data, a, market, busy, error, run, toast, closeToast, clearError, auth, logout, hidden, toggleHidden }}>{children}</Ctx.Provider>;
 }
 
 export function useStore(): Store {

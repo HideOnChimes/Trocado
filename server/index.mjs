@@ -194,6 +194,9 @@ function login(password) {
   return token;
 }
 
+/** Prazo de meta: AAAA-MM ou AAAA-MM-DD; qualquer outra coisa vira "sem prazo". */
+const goalDeadline = (v) => (typeof v === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(v) ? v : null);
+
 // ---------- rotas da API ----------
 // handler(match, body, ctx): ctx.headers recebe cabeçalhos extras da resposta (ex.: Set-Cookie).
 const routes = [
@@ -293,13 +296,20 @@ const routes = [
   }],
 
   ['POST', /^\/api\/goals$/, (_m, body) => {
-    const deadline = body.deadline && /^\d{4}-\d{2}(-\d{2})?$/.test(body.deadline) ? body.deadline : null;
-    db.prepare('INSERT INTO goals (name, target, saved, deadline, created_at) VALUES (?, ?, ?, ?, ?)').run(text(body.name, 'nome', 60), money(body.target, 'alvo'), money(body.saved ?? 0, 'guardado'), deadline, brDate());
+    // `id` e `createdAt` só vêm no "desfazer" de uma exclusão: a meta volta no mesmo lugar da lista.
+    const id = Number.isInteger(body.id) && body.id > 0 && !db.prepare('SELECT 1 FROM goals WHERE id = ?').get(body.id) ? body.id : null;
+    const createdAt = typeof body.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.createdAt) ? body.createdAt : brDate();
+    db.prepare('INSERT INTO goals (id, name, target, saved, deadline, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, text(body.name, 'nome', 60), money(body.target, 'alvo'), money(body.saved ?? 0, 'guardado'), goalDeadline(body.deadline), createdAt);
     return readData();
   }],
   ['PATCH', /^\/api\/goals\/(\d+)$/, ([, id], body) => {
-    if ('saved' in body) db.prepare('UPDATE goals SET saved = ? WHERE id = ?').run(money(body.saved, 'guardado'), Number(id));
-    if ('target' in body) db.prepare('UPDATE goals SET target = ? WHERE id = ?').run(money(body.target, 'alvo'), Number(id));
+    if (!db.prepare('SELECT 1 FROM goals WHERE id = ?').get(Number(id))) throw new HttpError(404, 'Meta não encontrada');
+    tx(db, () => {
+      if ('name' in body) db.prepare('UPDATE goals SET name = ? WHERE id = ?').run(text(body.name, 'nome', 60), Number(id));
+      if ('saved' in body) db.prepare('UPDATE goals SET saved = ? WHERE id = ?').run(money(body.saved, 'guardado'), Number(id));
+      if ('target' in body) db.prepare('UPDATE goals SET target = ? WHERE id = ?').run(money(body.target, 'alvo'), Number(id));
+      if ('deadline' in body) db.prepare('UPDATE goals SET deadline = ? WHERE id = ?').run(goalDeadline(body.deadline), Number(id));
+    });
     return readData();
   }],
   ['DELETE', /^\/api\/goals\/(\d+)$/, ([, id]) => {
@@ -309,6 +319,11 @@ const routes = [
 
   ['POST', /^\/api\/dismiss$/, (_m, body) => {
     db.prepare('INSERT OR REPLACE INTO dismissed (key, at) VALUES (?, ?)').run(text(body.key, 'chave', 120), brDate());
+    return readData();
+  }],
+  // Desfaz o "Ok, vi" e o "Sim, manter": o aviso ou a assinatura voltam a pedir atenção.
+  ['POST', /^\/api\/undismiss$/, (_m, body) => {
+    db.prepare('DELETE FROM dismissed WHERE key = ?').run(text(body.key, 'chave', 120));
     return readData();
   }],
 

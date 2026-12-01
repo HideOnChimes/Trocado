@@ -21,6 +21,8 @@ A lista das seções 1 a 4 é a foto de antes. Depois dela entraram no app:
 | **Mês que começa no dia do salário** (você) | Mais > Contas e ajustes | "Dia em que seu mês começa": de 1 a 28. O app passa a contar o mês desse dia até a véspera dele no mês seguinte. O extrato continua por mês do calendário. |
 | **Esconder valores** (você) | Botão de olho no topo de toda tela | Todo valor em reais vira "R$ •••". Fica guardado no aparelho. |
 | **Exportar lançamentos** (você) | Mais > Contas e ajustes | Baixa um arquivo que abre no Excel com todos os lançamentos. |
+| **Editar metas** (você) | Mais > Metas | "Editar" abre nome, valor alvo, valor já guardado e prazo para corrigir. (Seção 2, item 12, primeira metade.) |
+| **"Salvo" e "Desfazer"** (você) | Toda tela | Depois de gravar um ajuste ou teto, trocar essencial/estilo, ignorar ou considerar, trocar categoria, criar ou excluir regra, "Ok, vi", "Sim, manter", "Guardei" e editar ou excluir meta, aparece um aviso embaixo dizendo o que foi feito, com "Desfazer" por 8 segundos. Excluir meta não pergunta mais "tem certeza?". Remover banco continua perguntando, porque não dá para desfazer. (Seção 2, item 9.) |
 | **Rendimento da carteira** (sozinho) | Investir | Cada investimento com taxa mostra quanto rende ao ano hoje e quanto fica acima da inflação; a carteira mostra o rendimento acumulado. |
 
 Ficou de fora, com motivo: **imposto e taxas pagos nos investimentos** (o app não recebe essas
@@ -84,7 +86,7 @@ para deixar). O redesenho de PC e telefone da seção 4 continua esperando sua d
 | O que é | Como usa |
 |---|---|
 | **Reserva de emergência** (sozinho) | Conta + poupança + renda fixa, dividido pelos gastos essenciais: quantos meses você aguenta. |
-| **Suas metas** (você) | Crie com nome, valor e prazo. "Guardei" soma ao valor guardado, que é digitado. Dá para excluir, não dá para editar. |
+| **Suas metas** (você) | Crie com nome, valor e prazo. "Guardei" soma ao valor guardado, que é digitado. Dá para excluir, não dá para editar. *(Editar entrou depois: ver seção 0.)* |
 
 ### Mais > Contas e ajustes
 | O que é | Como usa |

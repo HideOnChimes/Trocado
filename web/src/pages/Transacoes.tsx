@@ -45,9 +45,28 @@ export function Transacoes() {
       if (!category) return;
     }
     if (value === '') category = null; // volta para a automática
-    const ok = await run(api.patchTx(t.id, { category }));
+    // Antes da troca: a escolha à mão que havia, ou null (= automática).
+    const before = t.manual ? t.category : null;
+    const ok = await run(api.patchTx(t.id, { category }), {
+      done: category ? `Categoria trocada para ${category}.` : 'Categoria voltou para a automática.',
+      undo: () => api.patchTx(t.id, { category: before }),
+    });
     const key = merchantKey(t);
     if (ok && category && key.length >= 3) setOffer({ key, category });
+  };
+
+  const createRule = (key: string, category: string) => {
+    // Se já havia regra para esse texto, desfazer devolve a categoria antiga em vez de apagar.
+    // `key` já vem na mesma forma que o servidor grava (merchantKey).
+    const previous = data.rules.find((r) => r.pattern === key);
+    run(api.addRule(key, category), {
+      done: `Regra criada: "${key}" vira ${category}.`,
+      undo: (after) => {
+        if (previous) return api.addRule(previous.pattern, previous.category);
+        const created = after.rules.find((r) => !data.rules.some((old) => old.id === r.id));
+        return created ? api.removeRule(created.id) : Promise.resolve(after);
+      },
+    }).then(() => setOffer(null));
   };
 
   return (
@@ -68,7 +87,7 @@ export function Transacoes() {
         <div className="banner row between wrap" style={{ marginBottom: 0 }}>
           <span>Classificar sempre <strong>“{offer.key}”</strong> como <strong>{offer.category}</strong>? Vale para lançamentos passados e futuros.</span>
           <span className="row">
-            <button className="btn sm primary" onClick={() => run(api.addRule(offer.key, offer.category)).then(() => setOffer(null))}>Criar regra</button>
+            <button className="btn sm primary" onClick={() => createRule(offer.key, offer.category)}>Criar regra</button>
             <button className="btn sm" onClick={() => setOffer(null)}>Só esta</button>
           </span>
         </div>
@@ -106,7 +125,7 @@ export function Transacoes() {
                     <option value={NEW}>Nova categoria…</option>
                     {t.manual ? <option value="">Voltar para automática ({t.autoCategory})</option> : null}
                   </select>
-                  <button className="btn sm" title="Tira o lançamento de todos os cálculos" onClick={() => run(api.patchTx(t.id, { ignored: !t.ignored }))}>{t.ignored ? 'Considerar' : 'Ignorar'}</button>
+                  <button className="btn sm" title="Tira o lançamento de todos os cálculos" onClick={() => run(api.patchTx(t.id, { ignored: !t.ignored }), { done: t.ignored ? 'Lançamento voltou para as contas.' : 'Lançamento ignorado: fica fora de todas as contas.', undo: () => api.patchTx(t.id, { ignored: t.ignored }) })}>{t.ignored ? 'Considerar' : 'Ignorar'}</button>
                 </div>
               ) : null}
             </div>,
