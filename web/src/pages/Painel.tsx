@@ -146,7 +146,7 @@ export function Painel() {
         <div style={{ fontWeight: 600 }}>{i.title}</div>
         <div className="muted">{i.text}</div>
       </div>
-      <button className="btn sm" onClick={() => run(api.dismiss(i.id))} aria-label={`Dispensar aviso: ${i.title}`}>Ok, vi</button>
+      <button className="btn sm" onClick={() => run(api.dismiss(i.id), { done: 'Aviso escondido até o mês que vem.', undo: () => api.undismiss(i.id) })} aria-label={`Dispensar aviso: ${i.title}`}>Ok, vi</button>
     </div>
   );
   const topCategories = [...a.categories].filter((c) => c.mtd > 0).sort((x, y) => y.mtd - x.mtd).slice(0, TOP_CATEGORIES);

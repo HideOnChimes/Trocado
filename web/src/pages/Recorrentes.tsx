@@ -146,7 +146,7 @@ export function Recorrentes() {
                       <td className="right" style={{ fontWeight: 600 }}>{brl(s.annual, { cents: false })}</td>
                       <td className="right muted">{brl(futureValue(0, s.amount, LONG_RUN_REAL, 10), { cents: false })}</td>
                       <td className="right">
-                        {reviewed ? <span className="badge green">mantida</span> : <button className="btn sm" onClick={() => run(api.dismiss(reviewKey(s.key)))}>Sim, manter</button>}
+                        {reviewed ? <span className="badge green">mantida</span> : <button className="btn sm" onClick={() => run(api.dismiss(reviewKey(s.key)), { done: `${s.name} marcada como revisada neste trimestre.`, undo: () => api.undismiss(reviewKey(s.key)) })}>Sim, manter</button>}
                       </td>
                     </tr>
                   );

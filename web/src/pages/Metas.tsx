@@ -10,9 +10,44 @@ function monthsUntil(from: string, deadline: string): number {
   return (ty - fy) * 12 + (tm - fm);
 }
 
+/** Valor no campo de edição com vírgula decimal, como a pessoa digitaria: "1500,5". */
+const plain = (v: number) => String(v).replace('.', ',');
+
+function GoalEdit({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+  const { data, run } = useStore();
+  const [name, setName] = useState(goal.name);
+  const [target, setTarget] = useState(plain(goal.target));
+  const [saved, setSaved] = useState(plain(goal.saved));
+  const [deadline, setDeadline] = useState(goal.deadline?.slice(0, 7) ?? '');
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const t = toNumber(target);
+    const s = toNumber(saved);
+    if (!name.trim() || t <= 0 || s < 0) return;
+    const before = { name: goal.name, target: goal.target, saved: goal.saved, deadline: goal.deadline };
+    const next = { name: name.trim(), target: Math.round(t * 100) / 100, saved: Math.round(s * 100) / 100, deadline: deadline || null };
+    const same = next.name === before.name && next.target === before.target && next.saved === before.saved && next.deadline === (before.deadline?.slice(0, 7) ?? null);
+    if (same) return onClose();
+    run(api.patchGoal(goal.id, next), { done: `Meta "${next.name}" salva.`, undo: () => api.patchGoal(goal.id, before) }).then((ok) => ok && onClose());
+  };
+
+  return (
+    <form className="row wrap" onSubmit={save} style={{ alignItems: 'flex-end', marginTop: 8 }}>
+      <label className="field grow">Nome<input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoFocus /></label>
+      <label className="field">Valor alvo (R$)<input className="input num" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} required /></label>
+      <label className="field">Já guardado (R$)<input className="input num" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} /></label>
+      <label className="field">Até quando<input className="input" type="month" value={deadline} min={monthOf(data.today)} onChange={(e) => setDeadline(e.target.value)} /></label>
+      <button className="btn primary" type="submit">Salvar</button>
+      <button className="btn" type="button" onClick={onClose}>Cancelar</button>
+    </form>
+  );
+}
+
 function GoalRow({ goal }: { goal: Goal }) {
   const { data, run } = useStore();
   const [add, setAdd] = useState('');
+  const [editing, setEditing] = useState(false);
   const missing = Math.max(0, goal.target - goal.saved);
   const months = goal.deadline ? monthsUntil(data.today, goal.deadline) : null;
   const perMonth = months != null && months > 0 ? missing / months : null;
@@ -21,8 +56,16 @@ function GoalRow({ goal }: { goal: Goal }) {
   const deposit = (e: FormEvent) => {
     e.preventDefault();
     const v = toNumber(add);
-    if (v > 0) run(api.patchGoal(goal.id, { saved: goal.saved + v })).then(() => setAdd(''));
+    if (v <= 0) return;
+    const before = goal.saved;
+    run(api.patchGoal(goal.id, { saved: before + v }), {
+      done: `${brl(v)} somados a "${goal.name}".`,
+      undo: () => api.patchGoal(goal.id, { saved: before }),
+    }).then((ok) => ok && setAdd(''));
   };
+
+  // Sem pergunta de "tem certeza?": o aviso embaixo deixa desfazer, com o valor guardado e tudo.
+  const remove = () => run(api.removeGoal(goal.id), { done: `Meta "${goal.name}" excluída.`, undo: () => api.restoreGoal(goal) });
 
   return (
     <div style={{ padding: '14px 0', borderTop: '1px solid var(--border)' }}>
@@ -38,22 +81,27 @@ function GoalRow({ goal }: { goal: Goal }) {
       <div style={{ margin: '8px 0' }}>
         <Progress value={goal.saved} max={goal.target} color="var(--green)" />
       </div>
-      <div className="row between wrap">
-        <span className="muted small">
-          {done
-            ? 'Meta alcançada.'
-            : perMonth != null
-              ? `Faltam ${brl(missing, { cents: false })}: ${brl(perMonth, { cents: false })} por mês (${brl(perMonth / 30, { cents: false })} por dia) em ${months} meses.`
-              : months != null && months <= 0
-                ? `Faltam ${brl(missing, { cents: false })}. O prazo chegou; ajuste a data ou o valor.`
-                : `Faltam ${brl(missing, { cents: false })}.`}
-        </span>
-        <form className="row" onSubmit={deposit}>
-          <input className="input num" inputMode="decimal" placeholder="valor" value={add} onChange={(e) => setAdd(e.target.value)} aria-label={`Valor guardado para ${goal.name}`} />
-          <button className="btn sm" type="submit">Guardei</button>
-          <button className="btn sm danger" type="button" onClick={() => window.confirm(`Excluir a meta "${goal.name}"?`) && run(api.removeGoal(goal.id))}>Excluir</button>
-        </form>
-      </div>
+      {editing ? (
+        <GoalEdit goal={goal} onClose={() => setEditing(false)} />
+      ) : (
+        <div className="row between wrap">
+          <span className="muted small">
+            {done
+              ? 'Meta alcançada.'
+              : perMonth != null
+                ? `Faltam ${brl(missing, { cents: false })}: ${brl(perMonth, { cents: false })} por mês (${brl(perMonth / 30, { cents: false })} por dia) em ${months} meses.`
+                : months != null && months <= 0
+                  ? `Faltam ${brl(missing, { cents: false })}. O prazo chegou; ajuste a data ou o valor.`
+                  : `Faltam ${brl(missing, { cents: false })}.`}
+          </span>
+          <form className="row" onSubmit={deposit}>
+            <input className="input num" inputMode="decimal" placeholder="valor" value={add} onChange={(e) => setAdd(e.target.value)} aria-label={`Valor guardado para ${goal.name}`} />
+            <button className="btn sm" type="submit">Guardei</button>
+            <button className="btn sm" type="button" onClick={() => setEditing(true)} aria-label={`Editar a meta ${goal.name}`}>Editar</button>
+            <button className="btn sm danger" type="button" onClick={remove} aria-label={`Excluir a meta ${goal.name}`}>Excluir</button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -70,7 +118,7 @@ export function Metas() {
     ev.preventDefault();
     const t = toNumber(target);
     if (!name.trim() || t <= 0) return;
-    run(api.addGoal({ name: name.trim(), target: t, saved: 0, deadline: deadline || null })).then((ok) => {
+    run(api.addGoal({ name: name.trim(), target: t, saved: 0, deadline: deadline || null }), { done: `Meta "${name.trim()}" criada.` }).then((ok) => {
       if (ok) {
         setName('');
         setTarget('');

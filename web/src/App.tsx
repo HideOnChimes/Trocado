@@ -29,6 +29,32 @@ const EYE_OFF = `${EYE}M4 4l16 16`;
 
 type PageKey = (typeof PAGES)[number]['key'];
 
+/** Tempo na tela do aviso de "salvo": mais longo quando dá para desfazer, para dar tempo de achar o botão. */
+const TOAST_MS = 4000;
+const TOAST_UNDO_MS = 8000;
+
+/** Aviso curto depois de uma ação ("Teto salvo.") com "Desfazer" quando dá. */
+function ToastBar() {
+  const { toast, closeToast } = useStore();
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(closeToast, toast.undo ? TOAST_UNDO_MS : TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast, closeToast]);
+  // A região fica sempre no DOM: leitor de tela só anuncia mudança dentro de uma região que já existia.
+  return (
+    <div className="toast-area" role="status" aria-live="polite">
+      {toast ? (
+        <div className="toast" key={toast.id}>
+          <span>{toast.text}</span>
+          {toast.undo ? <button className="btn sm" onClick={toast.undo}>Desfazer</button> : null}
+          <button className="btn sm link" aria-label="Fechar aviso" onClick={closeToast}>✕</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const fromHash = (): PageKey => PAGES.find((p) => `#${p.key}` === location.hash)?.key ?? 'painel';
 
 function Shell() {
@@ -102,6 +128,7 @@ function Shell() {
           <Page />
         )}
       </main>
+      <ToastBar />
     </div>
   );
 }

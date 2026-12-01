@@ -1,6 +1,7 @@
 import { brl, pct } from '../format.ts';
 import { api, useStore } from '../store.tsx';
 import { Card, MoneyInput, Progress } from '../ui.tsx';
+import type { Data, Kind } from '../types.ts';
 
 export function Orcamento() {
   const { data, a, run } = useStore();
@@ -23,7 +24,32 @@ export function Orcamento() {
   // Tetos funcionam melhor em poucas categorias de estilo de vida, um pouco abaixo da média.
   const candidates = a.categories.filter((c) => c.kind === 'estilo' && c.budget == null && c.avg3 >= 100).slice(0, 3);
   const suggest = async () => {
-    for (const c of candidates) await run(api.setBudget(c.category, Math.max(10, Math.floor((c.avg3 * 0.85) / 10) * 10)));
+    const made = candidates.map((c) => ({ category: c.category, amount: Math.max(10, Math.floor((c.avg3 * 0.85) / 10) * 10) }));
+    // Uma gravação por vez; o aviso de "salvo" vem só no fim, e desfazer apaga os tetos criados.
+    for (const [i, b] of made.entries()) {
+      const last = i === made.length - 1;
+      const ok = await run(api.setBudget(b.category, b.amount), last ? {
+        done: made.length === 1 ? `Teto de ${b.category} criado.` : `${made.length} tetos criados: ${made.map((m) => m.category).join(', ')}.`,
+        undo: async () => {
+          let after: Data | null = null;
+          for (const m of made) after = await api.setBudget(m.category, 0);
+          return after!;
+        },
+      } : undefined);
+      if (!ok) return;
+    }
+  };
+  const saveBudget = (category: string, before: number | null, amount: number) =>
+    run(api.setBudget(category, amount), {
+      done: amount === 0 ? `Teto de ${category} removido.` : `Teto de ${category} salvo: ${brl(amount, { cents: false })}.`,
+      undo: () => api.setBudget(category, before ?? 0),
+    });
+  const toggleKind = (category: string, kind: Kind) => {
+    const next: Kind = kind === 'essencial' ? 'estilo' : 'essencial';
+    run(api.setKind(category, next), {
+      done: `${category} agora conta como ${next === 'essencial' ? 'essencial' : 'estilo de vida'}.`,
+      undo: () => api.setKind(category, kind),
+    });
   };
 
   return (
@@ -82,10 +108,10 @@ export function Orcamento() {
                   : ''}
               </div>
               <div className="row between" style={{ marginTop: 8 }}>
-                <button className="btn sm" title="Trocar entre essencial e estilo de vida" onClick={() => run(api.setKind(c.category, c.kind === 'essencial' ? 'estilo' : 'essencial'))}>
+                <button className="btn sm" title="Trocar entre essencial e estilo de vida" onClick={() => toggleKind(c.category, c.kind)}>
                   {c.kind === 'essencial' ? 'Essencial' : 'Estilo de vida'}
                 </button>
-                <MoneyInput label={`Limite de ${c.category}`} value={c.budget} placeholder="sem limite" onCommit={(v) => run(api.setBudget(c.category, v))} />
+                <MoneyInput label={`Limite de ${c.category}`} value={c.budget} placeholder="sem limite" onCommit={(v) => saveBudget(c.category, c.budget, v)} />
               </div>
             </div>
           );
