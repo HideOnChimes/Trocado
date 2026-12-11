@@ -11,6 +11,30 @@ export const isInternal = (category: string) => INTERNAL_SET.has(category);
 export const FIXED_CATEGORY = 'Assinaturas';
 
 const ESSENTIAL = /moradia|aluguel|contas|mercado|sa[uú]de|transporte|educa|imposto|seguro|tarifa|juros/i;
+/** Assinaturas conhecidas pelo nome, em texto sem acento e minúsculo. O segundo valor é o nome mostrado. */
+const KNOWN_SUBS: [RegExp, string][] = [
+  [/claude|anthropic/, 'Claude'],
+  [/chatgpt|openai/, 'ChatGPT'],
+  [/spotify/, 'Spotify'],
+  [/netflix/, 'Netflix'],
+  [/youtube ?premium|youtubepremium/, 'YouTube Premium'],
+  [/disney/, 'Disney+'],
+  [/hbo ?max|\bmax\.com/, 'Max'],
+  [/prime ?video|amazon ?prime/, 'Amazon Prime'],
+  [/deezer/, 'Deezer'],
+  [/globoplay/, 'Globoplay'],
+  [/crunchyroll/, 'Crunchyroll'],
+  [/paramount/, 'Paramount+'],
+  [/google ?one/, 'Google One'],
+  [/icloud|apple\.com ?bill/, 'Apple'],
+  [/xbox|game ?pass/, 'Xbox'],
+  [/playstation/, 'PlayStation'],
+  [/github/, 'GitHub'],
+  [/microsoft ?365|office ?365/, 'Microsoft 365'],
+  [/adobe/, 'Adobe'],
+  [/canva/, 'Canva'],
+  [/duolingo/, 'Duolingo'],
+];
 /** Rendimento pago pela própria conta. */
 const YIELD = /rendimento|remunera[cç][aã]o/i;
 const FEES = /tarifa|juros|multa|\biof\b|anuidade|encargo/i;
@@ -323,6 +347,35 @@ export function analyze(data: Data) {
     }
   }
 
+  // Serviços de assinatura conhecidos: entram mesmo com mês faltando ou trocando de quem cobra
+  // (o Claude veio pelo Google e depois direto pela Anthropic). Basta uma cobrança neste mês ou no anterior.
+  const brandOf = (s: Spend) => {
+    const text = fold(`${s.tx.description} ${s.tx.merchant ?? ''}`);
+    return KNOWN_SUBS.find(([re]) => re.test(text))?.[1] ?? null;
+  };
+  const brands = new Set<string>();
+  for (const [brand, list] of groupBy(spends.filter((s) => !s.tx.instTotal && s.value > 0), (s) => brandOf(s) ?? '')) {
+    const squash = (x: string) => fold(x).replace(/[^a-z0-9]/g, '');
+    if (recurring.some((r) => squash(r.name).includes(squash(brand)) || r.key === brand)) continue;
+    const last = list.reduce((a, b) => (a.tx.date > b.tx.date ? a : b));
+    if (last.month < shiftMonth(month, -1)) continue;
+    brands.add(brand);
+    recurring.push({
+      key: `marca:${brand}`,
+      name: brand,
+      category: last.tx.category,
+      amount: last.value,
+      day: dayOf(last.tx.date),
+      months: new Set(list.map((s) => s.month)).size,
+      lastDate: last.tx.date,
+      paidThisMonth: last.month === month,
+      onCard: cards.has(last.tx.accountId),
+      subscription: cards.has(last.tx.accountId),
+      annual: last.value * 12,
+      creep: null,
+    });
+  }
+
   // Marcadas por você: tudo na categoria "Assinaturas" conta como fixo, mesmo sem 3 meses de histórico (ou com meses faltando).
   const recurringKeys = new Set(recurring.map((r) => r.key));
   for (const [key, list] of groupBy(spends.filter((s) => s.tx.category === FIXED_CATEGORY && !s.tx.instTotal && s.value > 0), (s) => s.key)) {
@@ -381,7 +434,7 @@ export function analyze(data: Data) {
   }
   plans.sort((a, b) => b.remainingTotal - a.remainingTotal);
 
-  for (const s of spends) s.fixed = !!s.tx.instTotal || s.tx.category === FIXED_CATEGORY || recurringKeys.has(recurringKeyOf(s));
+  for (const s of spends) s.fixed = !!s.tx.instTotal || s.tx.category === FIXED_CATEGORY || recurringKeys.has(recurringKeyOf(s)) || brands.has(brandOf(s) ?? '');
 
   // ---------- resumo por mês ----------
   const monthKeys = Array.from({ length: 12 }, (_, i) => shiftMonth(month, i - 11));
