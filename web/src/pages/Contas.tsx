@@ -163,7 +163,11 @@ export function Contas() {
           <label className="field">
             Renda mensal líquida (R$)
             <MoneyInput label="Renda mensal" value={data.settings.monthlyIncome} placeholder="automática" onCommit={(v) => saveSetting('monthlyIncome', v || null, 'renda mensal')} />
-            <span>Vazio = o app usa a mediana das entradas dos últimos 3 meses ({brl(a.free.expectedIncome, { cents: false })}).</span>
+            <span>
+              {a.regularIncome.length
+                ? `Vazio = o app soma o que entra todo mês da mesma origem, em valor parecido (${a.regularIncome.map((r) => brl(r.amount, { cents: false })).join(' + ')}).`
+                : 'Vazio = o app usa a mediana das entradas dos últimos 3 meses.'}
+            </span>
           </label>
           <label className="field">
             Reserva de emergência (meses)

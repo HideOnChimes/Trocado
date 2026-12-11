@@ -136,6 +136,41 @@ const PAY_FIRST_DAYS = 5;
 /** Quantos dias para trás entram na média do gasto diário da previsão. */
 const FORECAST_WINDOW = 90;
 
+/** Entradas do mesmo remetente com até esta diferença de valor são o mesmo pagamento se repetindo. */
+const INCOME_TOLERANCE = 0.2;
+/** Maior intervalo entre dois pagamentos mensais (cobre atraso e virada de mês). Passou disso, a renda parou. */
+const INCOME_GAP_DAYS = 45;
+
+/** Renda que se repete: `amount` é o total por mês; `entries` vai da mais recente para a mais antiga. */
+export type RegularIncome = { amount: number; entries: Tx[] };
+
+/** Quem paga todo mês um valor parecido (salário, mesada). Pix avulso, reembolso e renda que parou ficam de fora. */
+export function regularIncomes(incomes: Tx[], today: string): RegularIncome[] {
+  const bySender = new Map<string, Tx[]>();
+  for (const t of incomes) {
+    const sender = fold(t.description).replace(/[^a-z]+/g, ' ').trim();
+    const list = bySender.get(sender);
+    if (list) list.push(t);
+    else bySender.set(sender, [t]);
+  }
+  const found: RegularIncome[] = [];
+  for (const list of bySender.values()) {
+    let rest = [...list].sort((x, y) => (x.date < y.date ? 1 : -1));
+    while (rest.length && daysBetween(rest[0].date, today) <= INCOME_GAP_DAYS) {
+      const last = rest[0];
+      const similar = rest.filter((t) => Math.abs(t.amount - last.amount) <= last.amount * INCOME_TOLERANCE);
+      rest = rest.filter((t) => !similar.includes(t));
+      // Só a sequência sem buraco até hoje: um valor igual de meses atrás não conta.
+      const gap = similar.findIndex((t, i) => i > 0 && daysBetween(t.date, similar[i - 1].date) > INCOME_GAP_DAYS);
+      const entries = gap < 0 ? similar : similar.slice(0, gap);
+      const months = new Set(entries.map((t) => monthOf(t.date))).size;
+      if (months < 2) continue;
+      found.push({ amount: last.amount * Math.max(1, Math.round(entries.length / months)), entries });
+    }
+  }
+  return found.sort((x, y) => y.amount - x.amount);
+}
+
 /** Salário típico: a maior entrada de cada mês; dia e valor pela mediana. Null se não há padrão em pelo menos 2 meses. */
 function typicalSalary(paychecks: Tx[]): Salary | null {
   if (paychecks.length < 2) return null;
@@ -336,8 +371,10 @@ export function analyze(data: Data) {
   const lastMonthCum = prevCums[0]?.cum ?? null;
 
   // ---------- livre para gastar ----------
-  const typicalIncome = median(last3.map((m) => m.income));
-  const expectedIncome = data.settings.monthlyIncome ?? Math.max(typicalIncome, current.income);
+  const regularIncome = regularIncomes(incomes, today);
+  // Sem nada que se repita (renda variável ou histórico curto), vale a mediana de tudo que entrou.
+  const automaticIncome = regularIncome.length ? sum(regularIncome.map((r) => r.amount)) : Math.max(median(last3.map((m) => m.income)), current.income);
+  const expectedIncome = data.settings.monthlyIncome ?? automaticIncome;
   const saveTarget = (expectedIncome * data.settings.savingsTargetPct) / 100;
   const fixedPaid = current.fixed;
   const fixedPending = sum(recurring.filter((r) => !r.paidThisMonth).map((r) => r.amount)) + sum(plans.filter((p) => !p.paidThisMonth).map((p) => p.amount));
@@ -346,6 +383,16 @@ export function analyze(data: Data) {
   const flexBudget = expectedIncome - saveTarget - fixedExpected;
   const left = flexBudget - flexSpent;
   const daysLeft = dim - day + 1;
+  // Ritmo certo: o orçamento do dia a dia dividido igual pelos dias do mês. Não muda no meio do mês,
+  // então gastar acima dele aparece como "acima do ritmo" em vez de sumir diluído nos dias que faltam.
+  const idealPerDay = flexBudget > 0 ? flexBudget / dim : 0;
+  const idealByNow = idealPerDay * day;
+  const spentToday = curCum[day] - curCum[day - 1];
+  // O que dá para gastar por dia daqui até o fim e ainda fechar no plano. Conta a partir do começo de hoje:
+  // um gasto feito hoje desconta do dia de hoje, não é espalhado pelos dias seguintes.
+  const leftAtDayStart = flexBudget - (flexSpent - spentToday);
+  const catchUpPerDay = Math.max(0, leftAtDayStart) / daysLeft;
+  const actualPerDay = flexSpent / day;
   const free = {
     expectedIncome,
     saveTarget,
@@ -356,8 +403,19 @@ export function analyze(data: Data) {
     left,
     daysLeft,
     /** Quanto o gasto do dia a dia está à frente (positivo) ou atrás do plano espalhado igual pelos dias do mês. */
-    ahead: flexSpent - (flexBudget * day) / dim,
-    perDay: Math.max(0, left) / daysLeft,
+    ahead: flexSpent - idealByNow,
+    perDay: catchUpPerDay,
+    /** Ritmo certo: orçamento do dia a dia / dias do mês. Fixo o mês todo. */
+    idealPerDay,
+    /** Quanto o plano deixaria ter gasto até hoje (inclusive). */
+    idealByNow,
+    /** Seu ritmo de verdade: gasto do dia a dia até hoje / dias que já passaram. */
+    actualPerDay,
+    spentToday,
+    /** Quanto ainda cabe hoje para manter o plano de fechamento (`perDay` menos o que já saiu hoje). */
+    todayLeft: catchUpPerDay - spentToday,
+    /** Onde o dia a dia fecha se o seu ritmo continuar igual. */
+    projectedAtPace: actualPerDay * dim,
     avgFlex3,
     projectedFlex,
     usualFlexByNow,
@@ -414,9 +472,10 @@ export function analyze(data: Data) {
   const fiNumber = avgSpend * 12 * 25;
 
   // ---------- salário e pague-se primeiro ----------
-  const paychecks = last3.map((m) => incomes.filter((t) => monthOf(inCycle(t.date)) === m.month).sort((x, y) => y.amount - x.amount)[0]).filter((t) => t !== undefined);
+  // O salário é a maior renda que se repete; sem nenhuma, a maior entrada de cada mês.
+  const paychecks = regularIncome[0]?.entries.slice(0, 3) ?? last3.map((m) => incomes.filter((t) => monthOf(inCycle(t.date)) === m.month).sort((x, y) => y.amount - x.amount)[0]).filter((t) => t !== undefined);
   const salary = typicalSalary(paychecks);
-  const salaryEntries = salary ? incomes.filter((t) => t.amount >= salary.amount * PAYCHECK_SHARE) : [];
+  const salaryEntries = salary ? (regularIncome[0]?.entries ?? incomes).filter((t) => t.amount >= salary.amount * PAYCHECK_SHARE) : [];
   // Nos dias seguintes ao salário, o que falta da meta do mês vira o primeiro aviso.
   const justPaid = salaryEntries.some((t) => t.date <= today && t.date >= shiftDay(today, -PAY_FIRST_DAYS));
   const payFirst = justPaid && investGap > 0 ? investGap : null;
@@ -585,6 +644,7 @@ export function analyze(data: Data) {
     emergency,
     invest: { thisMonth: current.invested, target: saveTarget, gap: investGap, now: Math.min(investNow, investGap || investNow), avgInvested, avgSpend, savingsRate: expectedIncome > 0 ? (expectedIncome - projectedSpend) / expectedIncome : 0 },
     salary,
+    regularIncome,
     payFirst,
     /** Fixos e parcelas já contratados em cada um dos próximos 6 meses. */
     commitments,

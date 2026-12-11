@@ -127,7 +127,9 @@ export function Painel() {
   const diffLast = lastMonthByNow != null ? free.flexSpent - lastMonthByNow : null;
   const talk = mascotMood(a);
   // "Acima do plano" só ganha cor de alerta quando o Tostão já se preocupou; um pouco acima ainda é texto normal.
-  const paceColor = free.ahead > 0 && (talk.mood === 'feliz' || talk.mood === 'neutro') ? undefined : MOOD_COLOR[talk.mood];
+  const behind = free.ahead > 0;
+  // Acima do ritmo é sempre âmbar (vermelho quando o Tostão já ficou bravo); abaixo é verde.
+  const aheadColor = !behind ? 'var(--green)' : talk.mood === 'bravo' ? 'var(--red)' : 'var(--amber)';
   // No telefone os gráficos só são montados quando "Mais números" abre: fechado, o Recharts mediria tamanho zero.
   const [showMore, setShowMore] = useState(false);
 
@@ -160,12 +162,56 @@ export function Painel() {
               <Mascote mood={talk.mood} size={96} />
               <p className="bubble side">{talk.line}</p>
             </div>
-            <div className="label" style={{ marginTop: 14 }}>Pode gastar até o fim do mês</div>
-            <div className={`huge ${over ? 'red' : ''}`}>{brl(free.left)}</div>
-            {/* A conta do número, colada nele: quem não sabe de onde o valor vem para de confiar. Toque abre linha por linha. */}
+            {/* O número principal é o ritmo: quanto do orçamento do dia a dia já foi, contra quanto o plano deixaria até hoje.
+                "Saldo ÷ dias que faltam" sozinho engana: gastar demais hoje só faz o valor por dia baixar um pouco amanhã. */}
+            <div className="label" style={{ marginTop: 14 }}>Dia a dia em {monthLabel(a.month)}</div>
+            <div className="row" style={{ alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <span className={`huge ${over ? 'red' : ''}`}>{brl(free.flexSpent, { cents: false })}</span>
+              <span className="muted">de {brl(free.flexBudget, { cents: false })}</span>
+            </div>
+            <strong style={{ display: 'block', marginTop: 4, color: aheadColor }}>
+              {Math.abs(free.ahead) < 1 ? 'Exatamente no ritmo' : `${brl(Math.abs(free.ahead), { cents: false })} ${behind ? 'acima' : 'abaixo'} do ritmo`}
+              <span className="muted" style={{ fontWeight: 400 }}> · até hoje o plano era {brl(free.idealByNow, { cents: false })}</span>
+            </strong>
+            {/* Barra de ritmo: o que já foi do gasto do dia a dia; o risco marca onde o plano estaria hoje (0.99: no último dia ele ainda aparece). */}
+            <div className="pace">
+              <Progress value={free.flexSpent} max={free.flexBudget} mark={Math.min(a.day / a.daysInMonth, 0.99)} color={MOOD_COLOR[talk.mood]} />
+            </div>
+            <div className="grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginTop: 8 }}>
+              <div>
+                <div className="label">Ritmo certo</div>
+                <div className="big">{brl(free.idealPerDay, { cents: false })}<span className="muted small"> /dia</span></div>
+              </div>
+              <div>
+                <div className="label">Seu ritmo</div>
+                <div className="big" style={{ color: behind ? aheadColor : 'var(--green)' }}>{brl(free.actualPerDay, { cents: false })}<span className="muted small"> /dia</span></div>
+              </div>
+            </div>
+            {over ? (
+              <p className="small" style={{ marginTop: 10 }}>
+                O dia a dia já passou <strong className="red">{brl(-free.left, { cents: false })}</strong> do plano do mês.
+                {breakEvenPerDay > 0 ? ` Ficando em até ${brl(breakEvenPerDay, { cents: false })} por dia, o mês ainda fecha sem gastar mais do que entra (mas sem o investimento completo).` : ' Daqui até o fim, o ideal é só o essencial.'}
+              </p>
+            ) : (
+              <p className="small" style={{ marginTop: 10 }}>
+                Para fechar {monthLabel(a.month, true)} no plano: até <strong>{brl(free.perDay, { cents: false })} por dia</strong> {free.daysLeft === 1 ? 'hoje' : `nos ${free.daysLeft} dias que faltam`}
+                {behind && free.perDay < free.idealPerDay ? `, menos que os ${brl(free.idealPerDay, { cents: false })} do ritmo certo porque até aqui saiu mais.` : '.'}
+                {free.spentToday > 0 ? (free.todayLeft >= 0 ? ` Hoje ainda cabem ${brl(free.todayLeft, { cents: false })}.` : ` Hoje já passou ${brl(-free.todayLeft, { cents: false })}.`) : ''}
+              </p>
+            )}
+            {a.day >= 3 && free.flexBudget > 0 && Math.abs(free.projectedAtPace - free.flexBudget) >= 1 ? (
+              <p className="muted small" style={{ marginTop: 6 }}>
+                No seu ritmo, o dia a dia fecha o mês em {brl(free.projectedAtPace, { cents: false })}:{' '}
+                <span style={{ color: free.projectedAtPace > free.flexBudget ? aheadColor : 'var(--green)' }}>
+                  {brl(Math.abs(free.projectedAtPace - free.flexBudget), { cents: false })} {free.projectedAtPace > free.flexBudget ? 'acima' : 'abaixo'} do plano
+                </span>
+                .
+              </p>
+            ) : null}
+            {/* A conta do orçamento, colada nele: quem não sabe de onde o valor vem para de confiar. Toque abre linha por linha. */}
             <details className="more">
-              <summary className="muted small" style={{ textAlign: 'left', cursor: 'pointer', marginTop: 4 }}>
-                {brl(free.expectedIncome, { cents: false })} de renda − {brl(free.saveTarget, { cents: false })} para investir − {brl(free.fixedExpected, { cents: false })} de fixos − {brl(free.flexSpent, { cents: false })} já gastos. <u>Ver a conta</u>
+              <summary className="muted small" style={{ textAlign: 'left', cursor: 'pointer', marginTop: 8 }}>
+                Orçamento do dia a dia: {brl(free.expectedIncome, { cents: false })} de renda − {brl(free.saveTarget, { cents: false })} para investir − {brl(free.fixedExpected, { cents: false })} de fixos. <u>Ver a conta</u>
               </summary>
               <div style={{ marginTop: 10 }}>
                 {account.map((line) => (
@@ -178,31 +224,11 @@ export function Painel() {
                   </div>
                 ))}
                 <div className="row between line total">
-                  <strong>Pode gastar</strong>
+                  <strong>Sobra para o resto do mês</strong>
                   <strong className={over ? 'red' : 'green'}>{brl(free.left, { cents: false })}</strong>
                 </div>
               </div>
             </details>
-            {/* Barra de ritmo: o que já foi do gasto do dia a dia; o risco marca onde o plano estaria hoje (0.99: no último dia ele ainda aparece). */}
-            <div className="pace">
-              <Progress value={free.flexSpent} max={free.flexBudget} mark={Math.min(a.day / a.daysInMonth, 0.99)} color={MOOD_COLOR[talk.mood]} />
-            </div>
-            <div className="row between small wrap">
-              <strong style={{ color: paceColor }}>
-                Dia {a.day} de {a.daysInMonth} · {brl(Math.abs(free.ahead), { cents: false })} {free.ahead > 0 ? 'acima' : 'abaixo'} do plano
-              </strong>
-              <span className="muted">
-                {brl(free.flexSpent, { cents: false })} de {brl(free.flexBudget, { cents: false })}
-              </span>
-            </div>
-            <div className="muted small" style={{ marginTop: 4 }}>
-              {free.daysLeft === 1 ? 'Falta 1 dia' : `Faltam ${free.daysLeft} dias`} · {brl(over ? breakEvenPerDay : free.perDay, { cents: false })} por dia · o risco na barra é o plano para hoje
-            </div>
-            {over ? (
-              <p className="small" style={{ marginTop: 10 }}>
-                Passou {brl(-free.left, { cents: false })} do plano. Ficando em até {brl(breakEvenPerDay, { cents: false })} por dia, o mês ainda fecha sem gastar mais do que entra.
-              </p>
-            ) : null}
           </section>
 
           {a.insights.length > 0 ? (
