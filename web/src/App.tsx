@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Cartao } from './pages/Cartao.tsx';
 import { Contas } from './pages/Contas.tsx';
 import { Investir } from './pages/Investir.tsx';
 import { Mais } from './pages/Mais.tsx';
@@ -16,6 +17,7 @@ const PAGES = [
   { key: 'painel', label: 'Início', Page: Painel, tab: true, foot: false, icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
   { key: 'transacoes', label: 'Extrato', Page: Transacoes, tab: true, foot: false, icon: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6' },
   { key: 'orcamento', label: 'Limites', Page: Orcamento, tab: true, foot: false, icon: 'M4 17a8 8 0 1 1 16 0M12 17l4-6' },
+  { key: 'cartao', label: 'Cartão', Page: Cartao, tab: true, foot: false, icon: 'M3 6h18v12H3zM3 10h18M7 15h4' },
   { key: 'recorrentes', label: 'Fixos e parcelas', Page: Recorrentes, tab: false, foot: false, icon: 'M4 5h16v14H4zM4 10h16M8 15h4' },
   { key: 'investir', label: 'Investir', Page: Investir, tab: true, foot: false, icon: 'M3 17l6-6 4 4 8-8M15 7h6v6' },
   { key: 'metas', label: 'Metas', Page: Metas, tab: false, foot: false, icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
