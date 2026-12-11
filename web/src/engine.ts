@@ -11,6 +11,8 @@ export const isInternal = (category: string) => INTERNAL_SET.has(category);
 export const FIXED_CATEGORY = 'Assinaturas';
 
 const ESSENTIAL = /moradia|aluguel|contas|mercado|sa[uú]de|transporte|educa|imposto|seguro|tarifa|juros/i;
+/** Rendimento pago pela própria conta. */
+const YIELD = /rendimento|remunera[cç][aã]o/i;
 const FEES = /tarifa|juros|multa|\biof\b|anuidade|encargo/i;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -234,7 +236,8 @@ export function analyze(data: Data) {
   const incomes: Tx[] = [];
   const investMoves: Tx[] = [];
   for (const t of live) {
-    if (t.category === INTERNAL.INVEST && !cards.has(t.accountId)) investMoves.push(t);
+    // Rendimento que a conta paga sozinha (caixinha, CDB da conta) não é aporte nem resgate: entrar como resgate deixava o investido do mês negativo.
+    if (t.category === INTERNAL.INVEST && !cards.has(t.accountId) && !(t.amount > 0 && YIELD.test(t.description))) investMoves.push(t);
     if (isInternal(t.category)) continue;
     if (t.amount > 0 && !cards.has(t.accountId)) incomes.push(t);
     else spends.push({ tx: t, value: -t.amount, key: merchantKey(t), month: monthOf(inCycle(t.date)), day: dayOf(inCycle(t.date)), fixed: false });
