@@ -164,9 +164,19 @@ export function Painel() {
             </div>
             {/* O número principal é o ritmo: quanto do orçamento do dia a dia já foi, contra quanto o plano deixaria até hoje.
                 "Saldo ÷ dias que faltam" sozinho engana: gastar demais hoje só faz o valor por dia baixar um pouco amanhã. */}
-            <div className="label" style={{ marginTop: 14 }}>Dia a dia em {monthLabel(a.month)}</div>
+            {/* O número que responde "quanto posso gastar hoje e continuar no plano". Gastar hoje desconta daqui na hora. */}
+            <div className="label" style={{ marginTop: 14 }}>{over ? 'Para não piorar, gaste hoje no máximo' : 'Pode gastar hoje'}</div>
+            <div className={`huge ${free.todayLeft <= 0 ? 'red' : ''}`}>{brl(Math.max(0, over ? breakEvenPerDay - free.spentToday : free.todayLeft), { cents: false })}</div>
+            <div className="muted small">
+              {free.spentToday > 0 ? `Já saiu ${brl(free.spentToday, { cents: false })} hoje. ` : ''}
+              {over
+                ? 'O plano do mês já estourou; esse valor fecha o mês sem gastar mais do que entra.'
+                : `Ficando em até ${brl(free.perDay, { cents: false })} por dia ${free.daysLeft === 1 ? 'hoje' : `nos ${free.daysLeft} dias que faltam`}, você fecha ${monthLabel(a.month, true)} no plano${behind && free.perDay < free.idealPerDay ? `. É menos que os ${brl(free.idealPerDay, { cents: false })} do ritmo certo porque até aqui saiu mais` : ''}.`}
+            </div>
+            <div className="divider" />
+            <div className="label">Dia a dia em {monthLabel(a.month)}</div>
             <div className="row" style={{ alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-              <span className={`huge ${over ? 'red' : ''}`}>{brl(free.flexSpent, { cents: false })}</span>
+              <span className={`big ${over ? 'red' : ''}`}>{brl(free.flexSpent, { cents: false })}</span>
               <span className="muted">de {brl(free.flexBudget, { cents: false })}</span>
             </div>
             <strong style={{ display: 'block', marginTop: 4, color: aheadColor }}>
@@ -183,7 +193,7 @@ export function Painel() {
                 <div className="big">{brl(free.idealPerDay, { cents: false })}<span className="muted small"> /dia</span></div>
               </div>
               <div>
-                <div className="label">Seu ritmo</div>
+                <div className="label">Você está gastando</div>
                 <div className="big" style={{ color: behind ? aheadColor : 'var(--green)' }}>{brl(free.actualPerDay, { cents: false })}<span className="muted small"> /dia</span></div>
               </div>
             </div>
@@ -192,13 +202,7 @@ export function Painel() {
                 O dia a dia já passou <strong className="red">{brl(-free.left, { cents: false })}</strong> do plano do mês.
                 {breakEvenPerDay > 0 ? ` Ficando em até ${brl(breakEvenPerDay, { cents: false })} por dia, o mês ainda fecha sem gastar mais do que entra (mas sem o investimento completo).` : ' Daqui até o fim, o ideal é só o essencial.'}
               </p>
-            ) : (
-              <p className="small" style={{ marginTop: 10 }}>
-                Para fechar {monthLabel(a.month, true)} no plano: até <strong>{brl(free.perDay, { cents: false })} por dia</strong> {free.daysLeft === 1 ? 'hoje' : `nos ${free.daysLeft} dias que faltam`}
-                {behind && free.perDay < free.idealPerDay ? `, menos que os ${brl(free.idealPerDay, { cents: false })} do ritmo certo porque até aqui saiu mais.` : '.'}
-                {free.spentToday > 0 ? (free.todayLeft >= 0 ? ` Hoje ainda cabem ${brl(free.todayLeft, { cents: false })}.` : ` Hoje já passou ${brl(-free.todayLeft, { cents: false })}.`) : ''}
-              </p>
-            )}
+            ) : null}
             {a.day >= 3 && free.flexBudget > 0 && Math.abs(free.projectedAtPace - free.flexBudget) >= 1 ? (
               <p className="muted small" style={{ marginTop: 6 }}>
                 No seu ritmo, o dia a dia fecha o mês em {brl(free.projectedAtPace, { cents: false })}:{' '}
