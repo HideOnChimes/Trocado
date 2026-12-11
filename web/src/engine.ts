@@ -7,6 +7,8 @@ import type { Account, Data, Investment, Kind, Market, Tx } from './types.ts';
 export const INTERNAL = { TRANSFER: 'Transferência própria', BILL: 'Pagamento de fatura', INVEST: 'Investimentos' } as const;
 const INTERNAL_SET = new Set<string>(Object.values(INTERNAL));
 export const isInternal = (category: string) => INTERNAL_SET.has(category);
+/** Categoria que você usa para dizer "isto é fixo todo mês": entra no orçamento como já comprometido. */
+export const FIXED_CATEGORY = 'Assinaturas';
 
 const ESSENTIAL = /moradia|aluguel|contas|mercado|sa[uú]de|transporte|educa|imposto|seguro|tarifa|juros/i;
 const FEES = /tarifa|juros|multa|\biof\b|anuidade|encargo/i;
@@ -240,55 +242,111 @@ export function analyze(data: Data) {
 
   // ---------- recorrentes (contas fixas e assinaturas) ----------
   const windowStart = shiftMonth(month, -5);
-  const byKey = new Map<string, Spend[]>();
-  for (const s of spends) {
-    if (s.tx.instTotal || s.value <= 0 || s.month < windowStart || !s.key) continue;
-    const list = byKey.get(s.key);
-    if (list) list.push(s);
-    else byKey.set(s.key, [s]);
-  }
+  const candidates = spends.filter((s) => !s.tx.instTotal && s.value > 0 && s.month >= windowStart && s.key);
+  const groupBy = (list: Spend[], keyOf: (s: Spend) => string) => {
+    const out = new Map<string, Spend[]>();
+    for (const s of list) {
+      const k = keyOf(s);
+      if (!k) continue;
+      const g = out.get(k);
+      if (g) g.push(s);
+      else out.set(k, [s]);
+    }
+    return out;
+  };
 
-  const recurring: Recurring[] = [];
-  for (const [key, list] of byKey) {
-    const perMonth = new Map<string, Spend[]>();
-    for (const s of list) perMonth.set(s.month, [...(perMonth.get(s.month) ?? []), s]);
-    if (perMonth.size < 3) continue;
-    const singles = [...perMonth.values()].filter((m) => m.length === 1).map((m) => m[0]);
-    // Recorrente = uma cobrança por mês, em dia parecido, com valor parecido, e ainda ativa.
-    if (singles.length < 3 || singles.length / perMonth.size < 0.75) continue;
-    const days = singles.map((s) => dayOf(s.tx.date));
-    if (Math.max(...days) - Math.min(...days) > 8) continue;
-    const values = singles.map((s) => s.value);
+  /** Recorrente = mesma quantidade de cobranças por mês (uma conta, ou duas linhas da TIM), em dia parecido, com valor parecido, e ainda ativa. */
+  const detect = (key: string, list: Spend[]): Recurring | null => {
+    const perMonth = groupBy(list, (s) => s.month);
+    if (perMonth.size < 3) return null;
+    const counts = [...perMonth.values()].map((m) => m.length);
+    const usual = Math.round(median(counts));
+    // Cada mês com o número de sempre vira uma cobrança só, somando as linhas (duas linhas de celular = uma conta de R$ 152).
+    const regular = [...perMonth.values()].filter((m) => m.length === usual && (usual === 1 || (Math.max(...m.map((s) => s.value)) - Math.min(...m.map((s) => s.value))) / median(m.map((s) => s.value)) < 0.05));
+    if (regular.length < 3 || regular.length / perMonth.size < 0.75) return null;
+    const charges = regular.map((m) => ({ last: m.reduce((a, b) => (a.tx.date > b.tx.date ? a : b)), value: sum(m.map((s) => s.value)) }));
+    const days = charges.map((c) => dayOf(c.last.tx.date));
+    if (Math.max(...days) - Math.min(...days) > 8) return null;
+    const values = charges.map((c) => c.value);
     const mid = median(values);
-    if ((Math.max(...values) - Math.min(...values)) / mid > 0.5) continue;
-    const ordered = [...singles].sort((a, b) => (a.tx.date < b.tx.date ? 1 : -1));
+    if ((Math.max(...values) - Math.min(...values)) / mid > 0.5) return null;
+    const ordered = [...charges].sort((a, b) => (a.last.tx.date < b.last.tx.date ? 1 : -1));
     const last = ordered[0];
-    if (last.month < shiftMonth(month, -1)) continue;
+    if (last.last.month < shiftMonth(month, -1)) return null;
 
-    const earlier = ordered.slice(1).map((s) => s.value);
+    const earlier = ordered.slice(1).map((c) => c.value);
     const before = median(earlier);
     const stableBefore = earlier.length >= 2 && (Math.max(...earlier) - Math.min(...earlier)) / before < 0.1;
     // Mesmo critério do Rocket Money: sobe mais de 5% e mais de R$ 2.
     const creep = stableBefore && last.value > before * 1.05 && last.value - before > 2 ? { from: before, to: last.value } : null;
     const fixedPrice = (Math.max(...values) - Math.min(...values)) / mid < 0.15 || !!creep;
-
-    recurring.push({
+    const tx = last.last.tx;
+    return {
       key,
-      name: cleanName(last.tx.merchant || last.tx.description),
-      category: last.tx.category,
+      name: cleanName(tx.merchant || tx.description),
+      category: tx.category,
       amount: last.value,
       day: Math.round(median(days)),
       months: perMonth.size,
+      lastDate: tx.date,
+      paidThisMonth: last.last.month === month,
+      onCard: cards.has(tx.accountId),
+      subscription: fixedPrice && cards.has(tx.accountId),
+      annual: last.value * 12,
+      creep,
+    };
+  };
+
+  const recurring: Recurring[] = [];
+  // Chave pela descrição, sem o nome da empresa: "GOOGLE YOUTUBEPREMIUM" e "GOOGLE ONE" vêm os dois como "Google Brasil Internet".
+  const descKey = (s: Spend) => merchantKey({ merchant: null, description: s.tx.description });
+  /** Grupos do estabelecimento que não fecharam padrão e foram olhados de novo, separados pela descrição. */
+  const splitKeys = new Set<string>();
+  for (const [key, list] of groupBy(candidates, (s) => s.key)) {
+    const found = detect(key, list);
+    if (found) {
+      recurring.push(found);
+      continue;
+    }
+    if (!list.some((s) => s.tx.merchant)) continue;
+    for (const [sub, subList] of groupBy(list, descKey)) {
+      const inner = detect(`${key}|${sub}`, subList);
+      if (inner) {
+        // O nome da empresa é o mesmo nos dois ("Google Brasil Internet"): o que diferencia é a descrição.
+        inner.name = cleanName(subList.reduce((a, b) => (a.tx.date > b.tx.date ? a : b)).tx.description);
+        recurring.push(inner);
+        splitKeys.add(key);
+      }
+    }
+  }
+
+  // Marcadas por você: tudo na categoria "Assinaturas" conta como fixo, mesmo sem 3 meses de histórico (ou com meses faltando).
+  const recurringKeys = new Set(recurring.map((r) => r.key));
+  for (const [key, list] of groupBy(spends.filter((s) => s.tx.category === FIXED_CATEGORY && !s.tx.instTotal && s.value > 0), (s) => s.key)) {
+    if (recurringKeys.has(key) || [...recurringKeys].some((k) => k.startsWith(`${key}|`))) continue;
+    const last = list.reduce((a, b) => (a.tx.date > b.tx.date ? a : b));
+    // Parou há mais de 2 meses: assinatura cancelada.
+    if (last.month < shiftMonth(month, -2)) continue;
+    const months = new Set(list.map((s) => s.month)).size;
+    recurring.push({
+      key,
+      name: cleanName(last.tx.merchant || last.tx.description),
+      category: FIXED_CATEGORY,
+      amount: last.value,
+      day: dayOf(last.tx.date),
+      months,
       lastDate: last.tx.date,
       paidThisMonth: last.month === month,
       onCard: cards.has(last.tx.accountId),
-      subscription: fixedPrice && cards.has(last.tx.accountId),
+      subscription: cards.has(last.tx.accountId),
       annual: last.value * 12,
-      creep,
+      creep: null,
     });
   }
   recurring.sort((a, b) => b.amount - a.amount);
-  const recurringKeys = new Set(recurring.map((r) => r.key));
+  for (const r of recurring) recurringKeys.add(r.key);
+  /** A chave com que este gasto entra na lista de recorrentes (a do estabelecimento, ou ela + a descrição). */
+  const recurringKeyOf = (s: Spend) => (splitKeys.has(s.key) ? `${s.key}|${descKey(s)}` : s.key);
 
   // ---------- compras parceladas ----------
   const planGroups = new Map<string, Spend[]>();
@@ -320,7 +378,7 @@ export function analyze(data: Data) {
   }
   plans.sort((a, b) => b.remainingTotal - a.remainingTotal);
 
-  for (const s of spends) s.fixed = !!s.tx.instTotal || recurringKeys.has(s.key);
+  for (const s of spends) s.fixed = !!s.tx.instTotal || s.tx.category === FIXED_CATEGORY || recurringKeys.has(recurringKeyOf(s));
 
   // ---------- resumo por mês ----------
   const monthKeys = Array.from({ length: 12 }, (_, i) => shiftMonth(month, i - 11));

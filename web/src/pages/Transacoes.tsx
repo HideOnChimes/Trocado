@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { INTERNAL, isInternal, merchantKey } from '../engine.ts';
+import { FIXED_CATEGORY, INTERNAL, isInternal, merchantKey } from '../engine.ts';
 import { brl, dayLabel, fold, monthLabel, monthOf, shiftMonth } from '../format.ts';
 import { api, useStore } from '../store.tsx';
 import type { Tx } from '../types.ts';
@@ -26,7 +26,7 @@ export function Transacoes() {
   }, [data.items, data.accounts]);
 
   const categories = useMemo(() => {
-    const set = new Set<string>([...Object.values(INTERNAL), 'Outros']);
+    const set = new Set<string>([...Object.values(INTERNAL), FIXED_CATEGORY, 'Outros']);
     for (const t of data.transactions) set.add(t.category);
     return [...set].sort((x, y) => x.localeCompare(y, 'pt-BR'));
   }, [data.transactions]);
@@ -109,11 +109,12 @@ export function Transacoes() {
                 </div>
                 <strong style={{ whiteSpace: 'nowrap', color: internal || t.ignored ? 'var(--muted)' : t.amount > 0 ? 'var(--green)' : undefined }}>{brl(t.amount, { sign: true })}</strong>
               </button>
-              {t.instTotal || t.pending || internal || t.ignored ? (
+              {t.instTotal || t.pending || internal || t.ignored || t.category === FIXED_CATEGORY ? (
                 <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
                   {t.instTotal ? <span className="badge">parcela {t.instN}/{t.instTotal}</span> : null}
                   {t.pending ? <span className="badge amber">pendente</span> : null}
                   {internal ? <span className="badge">não conta como gasto</span> : null}
+                  {t.category === FIXED_CATEGORY ? <span className="badge">fixo todo mês</span> : null}
                   {t.ignored ? <span className="badge">ignorada</span> : null}
                 </div>
               ) : null}
